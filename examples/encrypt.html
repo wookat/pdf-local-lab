@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Encrypt a PDF in the browser (qpdf wasm)</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 640px; margin: 3rem auto; padding: 0 1rem; color: #1e293b; }
+    label { display: block; margin-top: 1rem; }
+    button { margin-top: 1rem; padding: .6rem 1.2rem; border: 0; border-radius: 8px; background: #0d9488; color: #fff; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: .4; cursor: not-allowed; }
+    #status { color: #64748b; }
+  </style>
+</head>
+<body>
+  <h1>AES-256 password-protect — 100% in your browser</h1>
+  <p>qpdf (the reference PDF transformation tool) compiled to WebAssembly. The password is used locally to encrypt and is never transmitted anywhere.</p>
+  <input type="file" accept="application/pdf">
+  <label>Password <input type="password" id="pw"></label>
+  <button id="go" disabled>Encrypt & download</button>
+  <p id="status"></p>
+
+  <script type="module">
+    // @jspawn/qpdf-wasm is a maintained wasm build of qpdf published to npm.
+    import createModule from 'https://cdn.jsdelivr.net/npm/@jspawn/qpdf-wasm@0.0.2/qpdf.mjs';
+
+    let fileBytes = null, fileName = 'file.pdf';
+    const go = document.getElementById('go');
+    const status = document.getElementById('status');
+
+    document.querySelector('input[type=file]').onchange = async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      fileBytes = new Uint8Array(await f.arrayBuffer());
+      fileName = f.name;
+      go.disabled = false;
+    };
+
+    go.onclick = async () => {
+      const pw = document.getElementById('pw').value;
+      if (!pw) { status.textContent = 'Enter a password first.'; return; }
+      status.textContent = 'Loading qpdf wasm…';
+      const mod = await createModule({
+        locateFile: (p) => 'https://cdn.jsdelivr.net/npm/@jspawn/qpdf-wasm@0.0.2/' + p,
+        noInitialRun: true, print: () => {}, printErr: () => {},
+      });
+      mod.FS.writeFile('/in.pdf', fileBytes);
+      status.textContent = 'Encrypting…';
+      mod.callMain(['--encrypt', pw, pw, '256', '--', '/in.pdf', '/out.pdf']);
+      const out = mod.FS.readFile('/out.pdf');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([out], { type: 'application/pdf' }));
+      a.download = fileName.replace(/\.pdf$/i, '') + '-protected.pdf';
+      a.click();
+      status.textContent = 'Done — file downloaded.';
+    };
+  </script>
+</body>
+</html>

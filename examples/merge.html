@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Merge PDFs in the browser (pdf-lib)</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 640px; margin: 3rem auto; padding: 0 1rem; color: #1e293b; }
+    #drop { border: 2px dashed #94a3b8; border-radius: 12px; padding: 2.5rem; text-align: center; color: #64748b; }
+    #drop.over { border-color: #0d9488; }
+    button { margin-top: 1rem; padding: .6rem 1.2rem; border: 0; border-radius: 8px; background: #0d9488; color: #fff; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: .4; cursor: not-allowed; }
+    ol { color: #475569; }
+  </style>
+</head>
+<body>
+  <h1>Merge PDFs — 100% in your browser</h1>
+  <p>Files never leave this page. Check the Network tab: no uploads.</p>
+  <div id="drop">Drop two or more PDFs here, or <input type="file" accept="application/pdf" multiple></div>
+  <ol id="list"></ol>
+  <button id="go" disabled>Merge & download</button>
+
+  <script type="module">
+    import { PDFDocument } from 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm';
+
+    const files = [];
+    const drop = document.getElementById('drop');
+    const list = document.getElementById('list');
+    const go = document.getElementById('go');
+
+    function add(fileList) {
+      for (const f of fileList) if (f.type === 'application/pdf') files.push(f);
+      list.innerHTML = files.map((f) => `<li>${f.name} (${(f.size / 1024).toFixed(0)} KB)</li>`).join('');
+      go.disabled = files.length < 2;
+    }
+    drop.querySelector('input').onchange = (e) => add(e.target.files);
+    drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
+    drop.ondragleave = () => drop.classList.remove('over');
+    drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); add(e.dataTransfer.files); };
+
+    go.onclick = async () => {
+      const out = await PDFDocument.create();
+      for (const f of files) {
+        const src = await PDFDocument.load(await f.arrayBuffer());
+        const pages = await out.copyPages(src, src.getPageIndices());
+        pages.forEach((p) => out.addPage(p));
+      }
+      const bytes = await out.save();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      a.download = 'merged.pdf';
+      a.click();
+    };
+  </script>
+</body>
+</html>

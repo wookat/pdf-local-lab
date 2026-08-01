@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Render PDF pages to PNG in the browser (pdf.js)</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 640px; margin: 3rem auto; padding: 0 1rem; color: #1e293b; }
+    #out a { display: inline-block; margin: .5rem .5rem 0 0; }
+    img { max-width: 140px; border: 1px solid #e2e8f0; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <h1>PDF pages → PNG — 100% in your browser</h1>
+  <p>Uses pdf.js, the same engine as Firefox's built-in viewer. Click a thumbnail to download it.</p>
+  <input type="file" accept="application/pdf">
+  <div id="out"></div>
+
+  <script type="module">
+    import * as pdfjs from 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
+    pdfjs.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+
+    const SCALE = 2; // ~144 DPI
+
+    document.querySelector('input').onchange = async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      const out = document.getElementById('out');
+      out.innerHTML = '';
+      const doc = await pdfjs.getDocument({ data: await f.arrayBuffer() }).promise;
+      for (let i = 1; i <= doc.numPages; i++) {
+        const page = await doc.getPage(i);
+        const viewport = page.getViewport({ scale: SCALE });
+        const canvas = document.createElement('canvas');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+        const a = document.createElement('a');
+        a.download = `page-${i}.png`;
+        a.href = canvas.toDataURL('image/png');
+        const img = document.createElement('img');
+        img.src = a.href;
+        a.appendChild(img);
+        out.appendChild(a);
+      }
+    };
+  </script>
+</body>
+</html>

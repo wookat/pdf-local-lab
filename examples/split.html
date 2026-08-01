@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Split a PDF in the browser (pdf-lib)</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 640px; margin: 3rem auto; padding: 0 1rem; color: #1e293b; }
+    label { display: block; margin-top: 1rem; }
+    input[type=number] { width: 5rem; }
+    button { margin-top: 1rem; padding: .6rem 1.2rem; border: 0; border-radius: 8px; background: #0d9488; color: #fff; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: .4; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <h1>Extract a page range — 100% in your browser</h1>
+  <input type="file" accept="application/pdf">
+  <p id="info"></p>
+  <label>From page <input type="number" id="from" min="1" value="1"></label>
+  <label>To page <input type="number" id="to" min="1" value="1"></label>
+  <button id="go" disabled>Extract & download</button>
+
+  <script type="module">
+    import { PDFDocument } from 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm';
+
+    let srcBytes = null, pageCount = 0;
+    const go = document.getElementById('go');
+
+    document.querySelector('input[type=file]').onchange = async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      srcBytes = await f.arrayBuffer();
+      const doc = await PDFDocument.load(srcBytes);
+      pageCount = doc.getPageCount();
+      document.getElementById('info').textContent = `${f.name}: ${pageCount} pages`;
+      document.getElementById('to').value = pageCount;
+      go.disabled = false;
+    };
+
+    go.onclick = async () => {
+      const from = Math.max(1, +document.getElementById('from').value);
+      const to = Math.min(pageCount, +document.getElementById('to').value);
+      const src = await PDFDocument.load(srcBytes);
+      const out = await PDFDocument.create();
+      const indices = [];
+      for (let i = from - 1; i < to; i++) indices.push(i);
+      const pages = await out.copyPages(src, indices);
+      pages.forEach((p) => out.addPage(p));
+      const bytes = await out.save();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      a.download = `pages-${from}-${to}.pdf`;
+      a.click();
+    };
+  </script>
+</body>
+</html>
